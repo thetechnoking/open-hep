@@ -59,6 +59,10 @@ async function main() {
     res.sendFile(path.join(__dirname, 'call-flow-viewer.html'));
   });
 
+  app.get('/call-flow-nodes.html', (req, res) => {
+    res.sendFile(path.join(__dirname, 'call-flow-nodes.html'));
+  });
+
   // --- [FIXED] Agent List Endpoint ---
 
   /**
@@ -84,6 +88,121 @@ async function main() {
   });
 
 
+  // --- Node Configuration Endpoints ---
+
+  /**
+   * GET /api/nodes
+   * Provides a list of all configured known_nodes.
+   */
+  app.get('/api/nodes', async (req, res) => {
+    try {
+      const sql = `
+        SELECT id, ip_address, type, name
+        FROM known_nodes
+        ORDER BY ip_address;
+      `;
+      const [rows] = await dbPool.query(sql);
+      res.json(rows);
+    } catch (e) {
+      console.error(`[API /api/nodes] Error: ${e.message}`);
+      res.status(500).json({ error: 'Failed to fetch node list', details: e.message });
+    }
+  });
+
+  /**
+   * POST /api/nodes
+   * Creates a new known_node.
+   */
+  app.post('/api/nodes', async (req, res) => {
+    try {
+      const { ip_address, type, name } = req.body;
+      if (!ip_address || !type || !name) {
+        return res.status(400).json({ error: 'ip_address, type, and name are required' });
+      }
+      if (type !== 'internal' && type !== 'external') {
+          return res.status(400).json({ error: 'type must be either "internal" or "external"' });
+      }
+
+      const sql = `
+        INSERT INTO known_nodes (ip_address, type, name)
+        VALUES (:ip_address, :type, :name);
+      `;
+      const [result] = await dbPool.query(sql, { ip_address, type, name });
+
+      res.status(201).json({ id: result.insertId, ip_address, type, name });
+
+    } catch (e) {
+      if (e.code === 'ER_DUP_ENTRY') {
+          return res.status(409).json({ error: 'IP address already exists', details: e.message });
+      }
+      console.error(`[API /api/nodes] Error: ${e.message}`);
+      res.status(500).json({ error: 'Failed to create node', details: e.message });
+    }
+  });
+
+  /**
+   * PUT /api/nodes/:id
+   * Updates an existing known_node.
+   */
+  app.put('/api/nodes/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { ip_address, type, name } = req.body;
+
+        if (!ip_address || !type || !name) {
+            return res.status(400).json({ error: 'ip_address, type, and name are required' });
+        }
+        if (type !== 'internal' && type !== 'external') {
+            return res.status(400).json({ error: 'type must be either "internal" or "external"' });
+        }
+
+        const sql = `
+            UPDATE known_nodes
+            SET ip_address = :ip_address, type = :type, name = :name
+            WHERE id = :id;
+        `;
+        const [result] = await dbPool.query(sql, { ip_address, type, name, id });
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ error: 'Node not found' });
+        }
+
+        res.json({ id: parseInt(id, 10), ip_address, type, name });
+
+    } catch (e) {
+        if (e.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({ error: 'IP address already exists', details: e.message });
+        }
+        console.error(`[API /api/nodes/:id] Error: ${e.message}`);
+        res.status(500).json({ error: 'Failed to update node', details: e.message });
+    }
+  });
+
+
+  /**
+   * DELETE /api/nodes/:id
+   * Deletes a known_node.
+   */
+  app.delete('/api/nodes/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const sql = `DELETE FROM known_nodes WHERE id = :id;`;
+        const [result] = await dbPool.query(sql, { id });
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ error: 'Node not found' });
+        }
+
+        res.status(204).send();
+
+    } catch (e) {
+        console.error(`[API /api/nodes/:id] Error: ${e.message}`);
+        res.status(500).json({ error: 'Failed to delete node', details: e.message });
+    }
+  });
+
+
   // --- KPI Dashboard Endpoint ---
 
   /**
@@ -102,31 +221,49 @@ async function main() {
         end: new Date(end).toISOString().slice(0, 19).replace('T', ' '),
       };
 
-      // 1. Get Total Invites in the time range
-      const invitesSql = `
-        SELECT COUNT(id) as totalInvites
-        FROM sip_capture_data
-        WHERE method = 'INVITE'
-        AND create_time BETWEEN :start AND :end
-      `;
-      const [invitesResult] = await dbPool.query(invitesSql, queryParams);
-      const totalInvites = invitesResult[0].totalInvites;
+      // 1. Get all INVITEs with node classifications
+        const invitesSql = `
+            SELECT
+                s.id,
+                s.correlation_ref_id,
+                src_node.type as source_type,
+                dest_node.type as dest_type,
+                EXISTS (
+                    SELECT 1 FROM sip_capture_data s_ok
+                    WHERE s_ok.correlation_ref_id = s.correlation_ref_id AND s_ok.method = 'R-200'
+                ) as is_successful
+            FROM sip_capture_data s
+            LEFT JOIN known_nodes src_node ON s.source_ip = src_node.ip_address
+            LEFT JOIN known_nodes dest_node ON s.dest_ip = dest_node.ip_address
+            WHERE s.method = 'INVITE'
+            AND s.create_time BETWEEN :start AND :end
+        `;
+        const [invites] = await dbPool.query(invitesSql, queryParams);
 
-      // 2. Get Successful Calls (INVITEs with a matching 200 OK)
-      const successSql = `
-        SELECT COUNT(DISTINCT s_invite.correlation_ref_id) as successfulCalls
-        FROM sip_capture_data s_invite
-        JOIN sip_capture_data s_ok
-          ON s_invite.correlation_ref_id = s_ok.correlation_ref_id
-        WHERE
-          s_invite.method = 'INVITE'
-          AND s_invite.create_time BETWEEN :start AND :end
-          AND s_ok.method = 'R-200'
-      `;
-      const [successResult] = await dbPool.query(successSql, queryParams);
-      const successfulCalls = successResult[0].successfulCalls;
+        let total = 0, inbound = 0, outbound = 0, internal = 0;
+        let successTotal = 0, successInbound = 0, successOutbound = 0, successInternal = 0;
 
-      // 3. Get Failure Breakdown
+        for (const invite of invites) {
+            total++;
+            const successful = invite.is_successful;
+            if (successful) successTotal++;
+
+            const src = invite.source_type;
+            const dest = invite.dest_type;
+
+            if (src === 'external' && dest === 'internal') {
+                inbound++;
+                if (successful) successInbound++;
+            } else if (src === 'internal' && dest === 'external') {
+                outbound++;
+                if (successful) successOutbound++;
+            } else if (src === 'internal' && dest === 'internal') {
+                internal++;
+                if (successful) successInternal++;
+            }
+        }
+
+      // 2. Get Failure Breakdown (this remains the same)
       const failureSql = `
         SELECT
           s_reply.method,
@@ -144,15 +281,23 @@ async function main() {
       `;
       const [failureBreakdown] = await dbPool.query(failureSql, queryParams);
 
-      // Calculate totals
-      const failedCalls = totalInvites - successfulCalls;
+      // 3. Calculate totals
       const durationInSeconds = (new Date(end) - new Date(start)) / 1000;
-      const invitesPerSecond = (totalInvites / durationInSeconds).toFixed(2);
+      const invitesPerSecond = (total / durationInSeconds).toFixed(2);
 
       res.json({
-        totalInvites,
-        successfulCalls,
-        failedCalls: failedCalls < 0 ? 0 : failedCalls,
+        totalInvites: total,
+        inbound,
+        outbound,
+        internal,
+        successfulCalls: successTotal,
+        successInbound,
+        successOutbound,
+        successInternal,
+        failedCalls: total - successTotal,
+        failInbound: inbound - successInbound,
+        failOutbound: outbound - successOutbound,
+        failInternal: internal - successInternal,
         invitesPerSecond,
         failureBreakdown,
       });
@@ -176,7 +321,7 @@ async function main() {
       const { 
         start, end, page = 1, limit = 10,
         fromNumber, toNumber, traceId, callId,
-        callStatus
+        callStatus, callType
       } = req.query;
 
       if (!start || !end) {
@@ -197,6 +342,8 @@ async function main() {
       let baseJoinTables = `
         FROM sip_capture_data s
         JOIN call_correlation c ON s.correlation_ref_id = c.id
+        LEFT JOIN known_nodes src_node ON s.source_ip = src_node.ip_address
+        LEFT JOIN known_nodes dest_node ON s.dest_ip = dest_node.ip_address
       `;
       
       let dataJoinTables = `
@@ -247,6 +394,16 @@ async function main() {
             WHERE s_code.correlation_ref_id = c.id AND s_code.method = :callStatus
           )`);
           queryParams.callStatus = callStatus;
+        }
+      }
+
+      if (callType && callType !== 'all') {
+        if (callType === 'inbound') {
+            whereClauses.push(`src_node.type = 'external' AND dest_node.type = 'internal'`);
+        } else if (callType === 'outbound') {
+            whereClauses.push(`src_node.type = 'internal' AND dest_node.type = 'external'`);
+        } else if (callType === 'internal') {
+            whereClauses.push(`src_node.type = 'internal' AND dest_node.type = 'internal'`);
         }
       }
 

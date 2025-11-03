@@ -152,4 +152,17 @@ PARTITION BY RANGE (TO_DAYS(create_time)) (
   PARTITION p_init VALUES LESS THAN (TO_DAYS('2024-01-01'))
 );
 
-
+-- -----------------------------------------------------
+-- Table `known_nodes`
+--
+-- This table stores the IP addresses of known nodes
+-- and classifies them as internal or external.
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `known_nodes` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `ip_address` VARCHAR(45) NOT NULL,
+  `type` ENUM('internal', 'external') NOT NULL,
+  `name` VARCHAR(255) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `ip_address_UNIQUE` (`ip_address` ASC)
+) ENGINE=InnoDB;
