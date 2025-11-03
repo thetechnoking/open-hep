@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HEP Call Flow Viewer & Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* Dark gray */
+            color: #E5E7EB; /* Light gray */
+        }
+        .container {
+            max-width: 1400px; /* Wider for new table */
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .card {
+            background-color: #1F2937; /* Gray-800 */
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        input, select {
+            background-color: #374151; /* Gray-700 */
+            border: 1px solid #4B5563; /* Gray-600 */
+            color: #E5E7EB;
+            border-radius: 4px;
+            padding: 8px 12px;
+            width: 100%;
+        }
+        /* Standard button */
+        button {
+            background-color: #374151; /* Gray-700 */
+            color: white;
+            padding: 10px 15px;
+            border-radius: 4px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem; /* 8px */
+        }
+        button:hover {
+            background-color: #4B5563; /* Gray-600 */
+        }
+        button:disabled {
+            background-color: #374151;
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Primary Button */
+        .btn-primary {
+            background-color: #3B82F6; /* Blue-500 */
+            background-image: linear-gradient(to bottom right, #3B82F6, #2563EB);
+            color: white;
+            box-shadow: 0 4px 14px 0 rgba(0, 118, 255, 0.39);
+            transition: background-color 0.2s, box-shadow 0.2s, transform 0.2s;
+        }
+        .btn-primary:hover {
+            background-color: #2563EB; /* Blue-600 */
+            box-shadow: 0 6px 20px 0 rgba(0, 118, 255, 0.5);
+            transform: translateY(-1px);
+        }
+        .btn-primary:disabled {
+            background-image: none;
+            background-color: #374151;
+            opacity: 0.5;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+
+
+        #callList tr:hover, #regList tr:hover {
+            background-color: #374151; /* Gray-700 */
+        }
+        #callList tr:hover {
+             cursor: pointer;
+        }
+
+        .mermaid {
+            background-color: #1F2937;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+            min-height: 100px;
+        }
+        
+        .mermaid .messageText, .mermaid .noteText {
+            cursor: pointer;
+            text-decoration: underline !important;
+            font-weight: bold;
+        }
+        
+        .loader {
+            border: 4px solid #374151;
+            border-top: 4px solid #3B82F6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* MOS Score styling */
+        .mos-good { color: #22C55E; /* Green-500 */ }
+        .mos-ok { color: #EAB308; /* Yellow-500 */ }
+        .mos-bad { color: #EF4444; /* Red-500 */ }
+        
+        /* Registration status styling */
+        .status-registered {
+            color: #22C55E; /* Green-500 */
+            font-weight: 500;
+        }
+        .status-unregistered {
+            color: #9CA3AF; /* Gray-400 */
+            font-weight: 500;
+        }
+
+        /* Modal Styling */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+        .modal-content {
+            background-color: #1F2937;
+            border-radius: 8px;
+            padding: 20px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+        }
+        .modal-payload {
+            white-space: pre-wrap;
+            word-break: break-all;
+            background-color: #111827;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 15px;
+            border: 1px solid #374151;
+            font-family: monospace;
+            color: #D1D5DB;
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+        
+        /* Tab styling */
+        .tab-button {
+            padding: 10px 20px;
+            font-size: 1.125rem;
+            font-weight: 500;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            color: #9CA3AF; /* Gray-400 */
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .tab-button.active {
+            color: #3B82F6; /* Blue-500 */
+            border-bottom-color: #3B82F6;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        
+        /* KPI Card */
+        .kpi-card {
+            background-color: #374151; /* Gray-700 */
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+        }
+        .kpi-title {
+            font-size: 1rem;
+            font-weight: 500;
+            color: #9CA3AF; /* Gray-400 */
+        }
+        .kpi-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #FFFFFF;
+        }
+        .kpi-value.good { color: #22C55E; }
+        .kpi-value.bad { color: #EF4444; }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1 class="text-3xl font-bold mb-4 text-center">HEP Capture Dashboard & Viewer</h1>
+
+        <!-- Tab Navigation with Icons -->
+        <div class="flex border-b border-gray-700 mb-6">
+            <button id="tab-dashboard" class="tab-button active" onclick="switchTab('dashboard')">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M2 4.25A2.25 2.25 0 014.25 2h11.5A2.25 2.25 0 0118 4.25v11.5A2.25 2.25 0 0115.75 18H4.25A2.25 2.25 0 012 15.75V4.25zM4 6a.75.75 0 01.75-.75h3.5a.75.75 0 010 1.5h-3.5A.75.75 0 014 6zM4.75 9.25a.75.75 0 000 1.5h8.5a.75.75 0 000-1.5h-8.5zM4 13a.75.75 0 01.75-.75h10.5a.75.75 0 010 1.5H4.75A.75.75 0 014 13z" clip-rule="evenodd" /></svg>
+                Dashboard
+            </button>
+            <button id="tab-search" class="tab-button" onclick="switchTab('search')">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd" /></svg>
+                Call Search
+            </button>
+            <button id="tab-registration" class="tab-button" onclick="switchTab('registration')">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5"><path d="M7 8a3 3 0 100-6 3 3 0 000 6zM14.5 9a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H14.5zM4 8a3 3 0 100-6 3 3 0 000 6zM1.75 12.5a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H1.75zM7 13a3 3 0 100-6 3 3 0 000 6zM14.5 4a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H14.5zM4 13a3 3 0 100-6 3 3 0 000 6zM1.75 7.5a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H1.75zM13 13a3 3 0 100-6 3 3 0 000 6zM18.25 12.5a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H18.25zM13 8a3 3 0 100-6 3 3 0 000 6zM18.25 7.5a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H18.25z" /></svg>
+                Registrations
+            </button>
+        </div>
+
+        <!-- Dashboard Tab Content -->
+        <div id="content-dashboard" class="tab-content active">
+            <div class="card mb-6">
+                <div class="flex flex-wrap justify-between items-center mb-4 gap-4">
+                    <h2 class="text-xl font-semibold">Live KPIs</h2>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <div class="flex items-center">
+                            <input type="checkbox" id="auto-refresh" class="h-4 w-4 rounded" onchange="toggleAutoRefresh(this.checked)">
+                            <label for="auto-refresh" class="ml-2 text-sm">Auto-refresh (10s)</label>
+                        </div>
+                        <button id="dash-5-mins" class="btn-primary" onclick="setDashboardTime(5)">Last 5 Mins</button>
+                        <button id="dash-1-hour" onclick="setDashboardTime(60)">Last 1 Hour</button>
+                        <button id="dash-24-hours" onclick="setDashboardTime(1440)">Last 24 Hours</button>
+                        <button id="dash-refresh" onclick="fetchKpis()">Refresh</button>
+                    </div>
+                </div>
+                <div id="kpi-loader" class="loader hidden"></div>
+                <div id="kpi-error" class="text-red-400 mb-4 hidden"></div>
+                
+                <!-- KPI Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                    <div class="kpi-card">
+                        <div class="kpi-title">Total Invites</div>
+                        <div id="kpi-total-invites" class="kpi-value">0</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-title">Invites / sec</div>
+                        <div id="kpi-invites-per-sec" class="kpi-value">0.00</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-title">Successful Calls</div>
+                        <div id="kpi-successful-calls" class="kpi-value good">0</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-title">Failed Calls</div>
+                        <div id="kpi-failed-calls" class="kpi-value bad">0</div>
+                    </div>
+                </div>
+                
+                <!-- Failure Chart -->
+                <div>
+                    <h3 class="text-lg font-semibold mb-4 text-center">Failure Breakdown</h3>
+                    <div class="max-w-md mx-auto">
+                        <canvas id="failure-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Call Search Tab Content -->
+        <div id="content-search" class="tab-content">
+            <!-- Search Card -->
+            <div class="card mb-6">
+                <h2 class="text-xl font-semibold mb-4">Search Calls</h2>
+                <div id="search-error" class="text-red-400 mb-4 hidden"></div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div>
+                        <label for="start-time" class="block text-sm font-medium mb-1">Start Time</label>
+                        <input type="datetime-local" id="start-time" name="start-time">
+                    </div>
+                    <div>
+                        <label for="end-time" class="block text-sm font-medium mb-1">End Time</label>
+                        <input type="datetime-local" id="end-time" name="end-time">
+                    </div>
+                    <!-- Call Status Dropdown -->
+                    <div>
+                        <label for="call-status" class="block text-sm font-medium mb-1">Call Status</label>
+                        <select id="call-status" name="call-status">
+                            <option value="all">All</option>
+                            <option value="success">Success (200 OK)</option>
+                            <option value="failure">Any Failure</option>
+                            <!-- Failure codes will be added here dynamically -->
+                        </select>
+                    </div>
+                    <div>
+                        <label for="from-number" class="block text-sm font-medium mb-1">From Number</label>
+                        <input type="text" id="from-number" name="from-number" placeholder="e.g., 1001">
+                    </div>
+                    <div>
+                        <label for="to-number" class="block text-sm font-medium mb-1">To Number</label>
+                        <input type="text" id="to-number" name="to-number" placeholder="e.g., 1002">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label for="trace-id" class="block text-sm font-medium mb-1">X-BA-TraceId</label>
+                        <input type="text" id="trace-id" name="trace-id" placeholder="Trace ID">
+                    </div>
+                    <div>
+                        <label for="call-id" class="block text-sm font-medium mb-1">X-BA-CallId</label>
+                        <input type="text" id="call-id" name="call-id" placeholder="Call ID">
+                    </div>
+                </div>
+            
+                <div class="flex items-center gap-2">
+                    <button id="search-button" class="btn-primary w-full md:w-auto" onclick="searchCalls(1)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd" /></svg>
+                        Search
+                    </button>
+                    <button id="last-5-mins-button" class="w-full md:w-auto" onclick="searchLast5Mins()">Last 5 Mins</button>
+                </div>
+
+
+                <!-- Search by Correlation ID (Original) -->
+                <div class="mt-6 border-t border-gray-700 pt-4">
+                    <label for="correlation-id" class="block text-sm font-medium mb-1">Search by Correlation ID</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="correlation-id" class="flex-grow" placeholder="Paste Correlation ID...">
+                        <button id="fetch-button" class="btn-primary" onclick="fetchCallFlow()">Fetch Flow</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results Card -->
+            <div class="card mb-6">
+                <h2 class="text-xl font-semibold mb-4">Search Results (INVITEs only)</h2>
+                <div id="search-loader" class="loader hidden"></div>
+                <div id="search-results-info" class="text-gray-400 mb-4"></div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="border-b border-gray-700">
+                                <th class="p-2">Time (Local)</th>
+                                <th class="p-2">Avg. MOS</th>
+                                <th class="p-2">From</th>
+                                <th class="p-2">To</th>
+                                <th class="p-2">RURI</th>
+                                <th class="p-2">Correlation ID</th>
+                            </tr>
+                        </thead>
+                        <tbody id="callList">
+                            <!-- Rows will be injected here -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="pagination-controls" class="mt-4 flex justify-between items-center">
+                    <!-- Pagination will be injected here -->
+                </div>
+            </div>
+
+            <!-- Call Flow Card -->
+            <div class="card">
+                <div class="flex flex-wrap justify-between items-center mb-4 gap-4">
+                    <h2 class="text-xl font-semibold">Call Flow Diagram</h2>
+                    <!-- [V19] Updated RTCP Summary -->
+                    <div id="flow-rtcp-summary" class="text-sm text-gray-300"></div>
+                    <div class="flex items-center gap-4">
+                        <button id="export-txt-button" onclick="exportAsText()" disabled>
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M4.25 5.5a.75.75 0 000 1.5h11.5a.75.75 0 000-1.5H4.25zM2.5 10a.75.75 0 01.75-.75h14a.75.75 0 010 1.5H3.25A.75.75 0 012.5 10zM4.25 14.5a.75.75 0 000 1.5h11.5a.75.75 0 000-1.5H4.25z" clip-rule="evenodd" /></svg>
+                            Export as Text
+                        </button>
+                        <button id="export-svg-button" onclick="exportAsImage()" disabled>
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M1 5.25A2.25 2.25 0 013.25 3h13.5A2.25 2.25 0 0119 5.25v9.5A2.25 2.25 0 0116.75 17H3.25A2.25 2.25 0 011 14.75v-9.5zm1.5 0v9.5c0 .414.336.75.75.75h13.5a.75.75 0 00.75-.75v-9.5a.75.75 0 00-.75-.75H3.25a.75.75 0 00-.75.75zM5.5 6.25a.75.75 0 000 1.5h9a.75.75 0 000-1.5h-9zM5.5 9.25a.75.75 0 000 1.5h4a.75.75 0 000-1.5h-4z" clip-rule="evenodd" /></svg>
+                            Export as Image
+                        </button>
+                    </div>
+                </div>
+                <div id="flow-loader" class="loader hidden"></div>
+                <div id="flow-error" class="text-red-400 mb-4 hidden"></div>
+                <div id="flow-container" class="mermaid">
+                    <!-- Mermaid diagram will be rendered here -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- Registration Tab Content -->
+        <div id="content-registration" class="tab-content">
+            <div class="card mb-6">
+                <h2 class="text-xl font-semibold mb-4">Search Registration History</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label for="agent-search" class="block text-sm font-medium mb-1">Search Agent (by Username)</label>
+                        <!-- [V17 FIX] This is now a true searchable dropdown -->
+                        <input list="agent-list" id="agent-search" name="agent-search" 
+                               placeholder="Type to search..." 
+                               oninput="filterAgentList()" 
+                               onchange="fetchRegistrationHistory()">
+                        <datalist id="agent-list">
+                            <!-- Agent options will be injected here by fetchAgentList() -->
+                        </datalist>
+                    </div>
+                </div>
+                <div id="reg-error" class="text-red-400 mt-4 hidden"></div>
+            </div>
+            
+            <div class="card">
+                <h2 class="text-xl font-semibold mb-4">Registration Logs</h2>
+                <div id="reg-loader" class="loader hidden"></div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="border-b border-gray-700">
+                                <th class="p-2">Time (Local)</th>
+                                <th class="p-2">Status</th>
+                                <th class="p-2">Expires</th>
+                                <th class="p-2">Source IP</th>
+                                <th class="p-2">Payload</th>
+                            </tr>
+                        </thead>
+                        <tbody id="regList">
+                            <!-- Log rows will be injected here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Popup -->
+    <div id="payload-modal" class="modal-overlay hidden" onclick="closeModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="modal-title" class="text-xl font-semibold">Message Payload</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <pre id="modal-payload" class="modal-payload"></pre>
+        </div>
+    </div>
+
+    <!-- JS Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        // --- [V19 FIX] ---
+        // Moved all helper functions to the top of the script
+        // to prevent "is not defined" errors.
+
+        /**
+         * Formats a Date object to the string required by datetime-local input.
+         * YYYY-MM-DDTHH:MM
+         */
+        function toLocalISOString(date) {
+            const tzoffset = date.getTimezoneOffset() * 60000; 
+            const localISOTime = (new Date(date - tzoffset)).toISOString().slice(0, 16);
+            return localISOTime;
+        }
+        
+        function getSipSummary(event) {
+            if (event.method && event.method.startsWith('R-')) {
+                return `SIP/2.0 ${event.method.substring(2)} ${event.reply_reason || ''}`;
+            }
+            return event.method || 'SIP Message';
+        }
+        
+        function getRtcpSummaryPlainText(event) {
+            let summary = `${event.report_type || 'RTCP Report'}`;
+            if (event.mos_score) {
+                summary += ` (MOS: ${parseFloat(event.mos_score).toFixed(2)})`;
+            } else if (event.packet_loss !== null) {
+                summary += ` (Loss: ${event.packet_loss}, Jitter: ${parseFloat(event.jitter || 0).toFixed(2)}ms)`;
+            }
+            return summary;
+        }
+
+        function getMosClass(mos) {
+            if (mos >= 4.0) return 'mos-good';
+            if (mos >= 3.5) return 'mos-ok';
+            if (mos < 3.5) return 'mos-bad';
+            return '';
+        }
+        
+        function escapeHTML(str) {
+            return str ? str.replace(/</g, '&lt;').replace(/>/g, '&gt;') : '';
+        }
+        
+        function decodeBuffer(data) {
+            try {
+                // [V18 FIX] The API sends a string, not a buffer object.
+                // We just return the data directly.
+                return data; 
+            } catch (e) {
+                return "Error decoding payload: " + e.message;
+            }
+        }
+
+        // --- End Helper Functions ---
+
+
+        // --- Global Dashboard State ---
+        let kpiInterval = null;
+        let failureChart = null;
+        let dashboardStartTime = new Date(new Date().getTime() - (5 * 60 * 1000));
+        let dashboardEndTime = new Date();
+
+        // --- Global Search State ---
+        let currentFlowData = [];
+        let diagramEvents = []; 
+        let currentCorrelationId = '';
+        let currentAvgMos = null;
+        let currentSearchPage = 1;
+        let currentApiQuery = null; 
+
+        // --- Global Registration State ---
+        let agentList = [];
+        let currentRegistrationLogs = []; 
+
+        // --- [V17] High-Contrast Mermaid Theme ---
+        mermaid.initialize({
+            startOnLoad: false,
+            theme: 'dark',
+            sequence: {
+                showSequenceNumbers: true,
+                diagramMarginX: 20,
+                diagramMarginY: 10,
+                actorMargin: 20,
+                messageMargin: 35,
+                mirrorActors: false
+            },
+            themeVariables: {
+                background: '#1F2937',        // Dark card background
+                primaryColor: '#2563EB',      // Darker blue
+                primaryTextColor: '#FFFFFF',  // White
+                primaryBorderColor: '#3B82F6', // Bright blue
+                lineColor: '#9CA3AF',         // Lighter gray for lines
+                textColor: '#E5E7EB',         // Light gray text
+                actorBkg: '#111827',          // Darkest background
+                actorBorder: '#3B82F6',       // Bright blue border
+                actorTextColor: '#E5E7EB',    // Light gray text
+                messageTextColor: '#F3F4F6',  // Brightest white for messages
+                messageLineColor: '#9CA3AF',  // Lighter gray for lines
+                noteBkgColor: '#374151',      // Medium gray
+                noteTextColor: '#E5E7EB',
+                noteBorderColor: '#4B5563',
+                activationBkgColor: '#374151',
+                activationBorderColor: '#6B7280',
+            }
+        });
+
+        // --- Tab Switching ---
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-button').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(`content-${tabName}`).classList.add('active');
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+            
+            if (tabName === 'dashboard') {
+                fetchKpis(); // Refresh dashboard when switching to it
+            }
+            if (tabName === 'registration') {
+                fetchAgentList(); // Populate agent list when switching
+            }
+        }
+        
+        // --- Dashboard Functions ---
+        function toggleAutoRefresh(isChecked) {
+            if (isChecked && !kpiInterval) {
+                kpiInterval = setInterval(fetchKpis, 10000); // 10 seconds
+            } else if (!isChecked && kpiInterval) {
+                clearInterval(kpiInterval);
+                kpiInterval = null;
+            }
+        }
+
+        function setDashboardTime(minutes) {
+            dashboardEndTime = new Date();
+            dashboardStartTime = new Date(dashboardEndTime.getTime() - (minutes * 60 * 1000));
+            // Highlight the active button
+            const buttons = ['dash-5-mins', 'dash-1-hour', 'dash-24-hours'];
+            const activeId = `dash-${minutes === 60 ? '1-hour' : (minutes === 1440 ? '24-hours' : '5-mins')}`;
+            buttons.forEach(id => {
+                const btn = document.getElementById(id);
+                if (id === activeId) {
+                    btn.classList.add('btn-primary');
+                } else {
+                    btn.classList.remove('btn-primary');
+                }
+            });
+            fetchKpis();
+        }
+
+        async function fetchKpis() {
+            const loader = document.getElementById('kpi-loader');
+            const errorEl = document.getElementById('kpi-error');
+            loader.classList.remove('hidden');
+            errorEl.classList.add('hidden');
+
+            try {
+                const params = new URLSearchParams({
+                    start: dashboardStartTime.toISOString(),
+                    end: dashboardEndTime.toISOString(),
+                });
+                
+                const response = await fetch(`/api/kpis?${params.toString()}`);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to fetch KPIs');
+                }
+
+                document.getElementById('kpi-total-invites').innerText = data.totalInvites;
+                document.getElementById('kpi-invites-per-sec').innerText = data.invitesPerSecond;
+                document.getElementById('kpi-successful-calls').innerText = data.successfulCalls;
+                document.getElementById('kpi-failed-calls').innerText = data.failedCalls;
+
+                renderFailureChart(data.failureBreakdown);
+                updateCallStatusDropdown(data.failureBreakdown);
+
+            } catch (err) {
+                errorEl.innerText = err.message;
+                errorEl.classList.remove('hidden');
+            } finally {
+                loader.classList.add('hidden');
+            }
+        }
+        
+        function renderFailureChart(failureData) {
+            const ctx = document.getElementById('failure-chart').getContext('2d');
+            
+            const labels = failureData.map(item => item.method);
+            const data = failureData.map(item => item.count);
+            
+            const backgroundColors = data.map(() => `hsl(${Math.random() * 360}, 70%, 50%)`);
+
+            if (failureChart) {
+                failureChart.data.labels = labels;
+                failureChart.data.datasets[0].data = data;
+                failureChart.data.datasets[0].backgroundColor = backgroundColors;
+                failureChart.update();
+            } else {
+                failureChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Failure Count',
+                            data: data,
+                            backgroundColor: backgroundColors,
+                            borderColor: '#1F2937',
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                labels: {
+                                    color: '#E5E7EB'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function updateCallStatusDropdown(failureData) {
+            const select = document.getElementById('call-status');
+            const currentValue = select.value;
+            
+            Array.from(select.options).forEach(option => {
+                if (option.value !== 'all' && option.value !== 'success' && option.value !== 'failure') {
+                    option.remove();
+                }
+            });
+
+            failureData.forEach(item => {
+                const option = document.createElement('option');
+                option.value = item.method;
+                option.text = `Failure (${item.method})`;
+                select.appendChild(option);
+            });
+            
+            select.value = currentValue;
+        }
+
+        // --- Registration Tab Functions ---
+        async function fetchAgentList() {
+            if (agentList.length > 0) {
+                filterAgentList(); // [V17] Just filter if we already have the list
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/agents');
+                if (!response.ok) throw new Error('Failed to load agent list');
+                agentList = await response.json();
+                
+                const datalist = document.getElementById('agent-list');
+                datalist.innerHTML = '';
+                agentList.forEach(agent => {
+                    const option = document.createElement('option');
+                    option.value = agent;
+                    datalist.appendChild(option);
+                });
+            } catch (err) {
+                document.getElementById('reg-error').innerText = err.message;
+                document.getElementById('reg-error').classList.remove('hidden');
+            }
+        }
+        
+        // [V17 FIX] This function filters the <datalist> as you type.
+        function filterAgentList() {
+            const input = document.getElementById('agent-search');
+            const datalist = document.getElementById('agent-list');
+            const filter = input.value.toLowerCase();
+            
+            datalist.innerHTML = ''; // Clear existing
+            
+            // Show all agents if search is empty
+            const listToShow = filter ? agentList.filter(agent => agent.toLowerCase().includes(filter)) : agentList;
+            
+            listToShow.forEach(agent => {
+                const option = document.createElement('option');
+                option.value = agent;
+                datalist.appendChild(option);
+            });
+        }
+
+        async function fetchRegistrationHistory() {
+            const agent = document.getElementById('agent-search').value;
+            if (!agent) return;
+
+            const loader = document.getElementById('reg-loader');
+            const errorEl = document.getElementById('reg-error');
+            const regListBody = document.getElementById('regList');
+
+            loader.classList.remove('hidden');
+            errorEl.classList.add('hidden');
+            regListBody.innerHTML = '';
+            currentRegistrationLogs = []; 
+
+            try {
+                const response = await fetch(`/api/history/${agent}`);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to fetch registration history');
+                }
+                
+                currentRegistrationLogs = data; 
+                
+                if (data.length === 0) {
+                    regListBody.innerHTML = '<tr><td colspan="5" class="p-2 text-center text-gray-400">No registration logs found for this agent.</td></tr>';
+                    return;
+                }
+
+                data.forEach((log, index) => {
+                    const row = document.createElement('tr');
+                    row.className = 'border-b border-gray-700';
+                    
+                    const isRegistered = log.expires > 0;
+                    const status = isRegistered ? 'Registered' : 'Un-registered';
+                    const statusClass = isRegistered ? 'status-registered' : 'status-unregistered';
+                    const expires = isRegistered ? `${log.expires}s` : 'N/A';
+                    
+                    row.innerHTML = `
+                        <td class="p-2">${new Date(log.create_time).toLocaleString()}</td>
+                        <td class="p-2 ${statusClass}">${status}</td>
+                        <td class="p-2">${expires}</td>
+                        <td class="p-2">${log.source_ip}:${log.source_port}</td>
+                        <td class="p-2">
+                            <button class="text-sm px-3 py-1" onclick="showRegistrationPayload(${index})">
+                                View
+                            </button>
+                        </td>
+                    `;
+                    regListBody.appendChild(row);
+                });
+
+            } catch (err)
+                {
+                errorEl.innerText = err.message;
+                errorEl.classList.remove('hidden');
+            } finally {
+                loader.classList.add('hidden');
+            }
+        }
+        
+        function showRegistrationPayload(index) {
+            const log = currentRegistrationLogs[index];
+            if (log) {
+                showPayloadModal(`${log.auth_user} REGISTER`, log.raw_msg);
+            }
+        }
+
+        // --- Call Search & Flow Functions ---
+
+        // [V18 FIX] This listener must be at the *end* of the script,
+        // after all functions are defined.
+        document.addEventListener('DOMContentLoaded', () => {
+            const now = new Date();
+            const oneHourAgo = new Date(now.getTime() - (60 * 60 * 1000));
+            document.getElementById('start-time').value = toLocalISOString(oneHourAgo);
+            document.getElementById('end-time').value = toLocalISOString(now);
+            
+            setDashboardTime(5); // Default to 5 mins
+            toggleAutoRefresh(document.getElementById('auto-refresh').checked);
+        });
+
+        function searchLast5Mins() {
+            const now = new Date();
+            const fiveMinsAgo = new Date(now.getTime() - (5 * 60 * 1000));
+            
+            document.getElementById('start-time').value = toLocalISOString(fiveMinsAgo);
+            document.getElementById('end-time').value = toLocalISOString(now);
+            
+            document.getElementById('from-number').value = '';
+            document.getElementById('to-number').value = '';
+            document.getElementById('trace-id').value = '';
+            document.getElementById('call-id').value = '';
+            document.getElementById('call-status').value = 'all'; // Reset status
+            
+            searchCalls(1);
+        }
+
+        async function searchCalls(page = 1) {
+            currentSearchPage = page;
+            const searchLoader = document.getElementById('search-loader');
+            const searchError = document.getElementById('search-error');
+            const callListBody = document.getElementById('callList');
+            const searchResultsInfo = document.getElementById('search-results-info');
+            const paginationControls = document.getElementById('pagination-controls');
+
+            searchLoader.classList.remove('hidden');
+            searchError.classList.add('hidden');
+            callListBody.innerHTML = '';
+            searchResultsInfo.innerHTML = '';
+            paginationControls.innerHTML = '';
+            
+            if (page === 1) {
+                const startTime = document.getElementById('start-time').value;
+                const endTime = document.getElementById('end-time').value;
+                const fromNumber = document.getElementById('from-number').value;
+                const toNumber = document.getElementById('to-number').value;
+                const traceId = document.getElementById('trace-id').value;
+                const callId = document.getElementById('call-id').value;
+                const callStatus = document.getElementById('call-status').value; 
+
+                if (!startTime || !endTime) {
+                    showSearchError('Start Time and End Time are required.');
+                    searchLoader.classList.add('hidden');
+                    return;
+                }
+                
+                const params = new URLSearchParams({
+                    start: new Date(startTime).toISOString(),
+                    end: new Date(endTime).toISOString(),
+                    limit: 10
+                });
+                if (fromNumber) params.append('fromNumber', fromNumber);
+                if (toNumber) params.append('toNumber', toNumber);
+                if (traceId) params.append('traceId', traceId);
+                if (callId) params.append('callId', callId);
+                if (callStatus && callStatus !== 'all') params.append('callStatus', callStatus); 
+                
+                currentApiQuery = params;
+            }
+
+            if (!currentApiQuery) {
+                searchLoader.classList.add('hidden');
+                return;
+            }
+
+            currentApiQuery.set('page', page);
+
+            try {
+                const response = await fetch(`/api/calls?${currentApiQuery.toString()}`);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to fetch search results');
+                }
+
+                if (data.calls.length === 0) {
+                    searchResultsInfo.innerHTML = 'No calls found matching criteria.';
+                } else {
+                    searchResultsInfo.innerHTML = `Showing ${((data.page - 1) * data.limit) + 1} - ${((data.page - 1) * data.limit) + data.calls.length} of ${data.totalCalls} results (INVITEs only). Page ${data.page} of ${data.totalPages}.`;
+                    
+                    data.calls.forEach(call => {
+                        const row = document.createElement('tr');
+                        row.className = 'border-b border-gray-700';
+                        
+                        const mosClass = getMosClass(call.avg_mos);
+                        const mosDisplay = call.avg_mos ? parseFloat(call.avg_mos).toFixed(2) : 'N/A';
+
+                        row.innerHTML = `
+                            <td class="p-2">${new Date(call.first_seen).toLocaleString()}</td>
+                            <td class="p-2 font-bold ${mosClass}">${mosDisplay}</td>
+                            <td class="p-2">${escapeHTML(call.from_user) || 'N/A'}</td>
+                            <td class="p-2">${escapeHTML(call.to_user) || 'N/A'}</td>
+                            <td class="p-2 font-mono text-xs">${escapeHTML(call.ruri) || 'N/A'}</td>
+                            <td class="p-2 font-mono text-xs">${escapeHTML(call.correlation_id)}</td>
+                        `;
+                        row.onclick = () => {
+                            document.getElementById('correlation-id').value = call.correlation_id;
+                            switchTab('search');
+                            fetchCallFlow();
+                        };
+                        callListBody.appendChild(row);
+                    });
+                }
+                
+                renderPagination(data.page, data.totalPages);
+
+            } catch (err) {
+                showSearchError(err.message);
+            } finally {
+                searchLoader.classList.add('hidden');
+            }
+        }
+        
+        function renderPagination(currentPage, totalPages) {
+            const controls = document.getElementById('pagination-controls');
+            controls.innerHTML = '';
+            if (totalPages <= 1) return;
+
+            let paginationHTML = '';
+            
+            paginationHTML += `
+                <button onclick="searchCalls(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>
+                    &laquo; Previous
+                </button>
+            `;
+            paginationHTML += `
+                <span class="text-gray-400">Page ${currentPage} of ${totalPages}</span>
+            `;
+            paginationHTML += `
+                <button onclick="searchCalls(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''}>
+                    Next &raquo;
+                </button>
+            `;
+            
+            controls.innerHTML = paginationHTML;
+        }
+
+        function showSearchError(message) {
+            const searchError = document.getElementById('search-error');
+            searchError.innerText = message;
+            searchError.classList.remove('hidden');
+        }
+
+        async function fetchCallFlow() {
+            const correlationId = document.getElementById('correlation-id').value;
+            if (!correlationId) return;
+
+            const flowContainer = document.getElementById('flow-container');
+            const flowLoader = document.getElementById('flow-loader');
+            const flowError = document.getElementById('flow-error');
+            const mosSummaryEl = document.getElementById('flow-rtcp-summary'); 
+            const txtBtn = document.getElementById('export-txt-button');
+            const svgBtn = document.getElementById('export-svg-button');
+
+            flowLoader.classList.remove('hidden');
+            flowError.classList.add('hidden');
+            flowContainer.innerHTML = '';
+            mosSummaryEl.innerHTML = ''; 
+            currentFlowData = []; 
+            diagramEvents = []; 
+            currentCorrelationId = correlationId;
+            currentAvgMos = null; 
+
+            txtBtn.disabled = true;
+            svgBtn.disabled = true;
+
+            try {
+                const response = await fetch(`/api/flow/${correlationId}`);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to fetch call flow');
+                }
+
+                currentFlowData = data.flow; 
+                
+                // --- [V19] RTCP Summary Logic (Avg, Min, Max Jitter, Max Loss) ---
+                const rtcpEvents = currentFlowData.filter(e => e.event_type === 'RTCP');
+                if (rtcpEvents.length > 0) {
+                    const mosScores = rtcpEvents.filter(e => e.mos_score !== null).map(e => e.mos_score);
+                    const jitters = rtcpEvents.filter(e => e.jitter !== null).map(e => e.jitter);
+                    const losses = rtcpEvents.filter(e => e.packet_loss !== null).map(e => e.packet_loss);
+
+                    let avgMos = null, minMos = null, maxJitter = 0, maxLoss = 0;
+
+                    if (mosScores.length > 0) {
+                        avgMos = mosScores.reduce((a, b) => a + b, 0) / mosScores.length;
+                        minMos = Math.min(...mosScores);
+                        currentAvgMos = avgMos; // Save for export
+                    }
+                    if (jitters.length > 0) maxJitter = Math.max(...jitters);
+                    if (losses.length > 0) maxLoss = Math.max(...losses);
+
+                    let summaryText = "";
+                    let summaryClass = "mos-good";
+                    
+                    if (avgMos !== null) {
+                        summaryText = `Avg. MOS: ${avgMos.toFixed(2)} | Worst MOS: ${minMos.toFixed(2)}`;
+                        if (minMos < 3.5) summaryClass = "mos-bad";
+                    } else {
+                        summaryText = "No MOS data";
+                        summaryClass = "text-gray-400";
+                    }
+                    
+                    summaryText += ` | Max Jitter: ${maxJitter.toFixed(2)}ms | Max Loss: ${maxLoss}`;
+                    if (maxJitter > 100 || maxLoss > 5) summaryClass = "mos-bad"; // Also mark as bad
+                    
+                    mosSummaryEl.innerHTML = `<span class="font-bold ${summaryClass}">${summaryText}</span>`;
+
+                } else {
+                    mosSummaryEl.innerHTML = `<span class="text-gray-400">No RTCP Quality Data</span>`;
+                }
+                // --- [END V19] ---
+
+                renderMermaidDiagram(data.flow);
+                
+                txtBtn.disabled = false;
+                svgBtn.disabled = false;
+
+            } catch (err) {
+                flowError.innerText = err.message;
+                flowError.classList.remove('hidden');
+            } finally {
+                flowLoader.classList.add('hidden');
+            }
+        }
+
+        async function renderMermaidDiagram(flow) {
+            const flowContainer = document.getElementById('flow-container');
+            if (flow.length === 0) {
+                flowContainer.innerHTML = '<p class="text-gray-400">No flow data available.</p>';
+                return;
+            }
+
+            diagramEvents = []; 
+            const participants = new Map(); // "ip:port" => "P1"
+            let participantCounter = 1;
+            let mermaidString = 'sequenceDiagram\n';
+            let rtpEstablished = false;
+
+            // 1. Discover participants and assign safe aliases
+            flow.forEach(event => {
+                if (event.event_type === 'SIP') {
+                    const source = `${event.source_ip}:${event.source_port}`;
+                    const dest = `${event.dest_ip}:${event.dest_port}`;
+                    
+                    if (!participants.has(source)) {
+                        participants.set(source, `P${participantCounter++}`);
+                    }
+                    if (!participants.has(dest)) {
+                        participants.set(dest, `P${participantCounter++}`);
+                    }
+                }
+            });
+
+            // 2. Add participant definitions
+            participants.forEach((alias, id) => {
+                const actorName = id.startsWith('0.0.0.0') ? 'Unknown' : id;
+                mermaidString += `    participant ${alias} as ${JSON.stringify(actorName)}\n`;
+            });
+
+            // 3. Build sequence
+            flow.forEach((event) => {
+                if (event.event_type === 'SIP') {
+                    const sourceId = participants.get(`${event.source_ip}:${event.source_port}`);
+                    const destId = participants.get(`${event.dest_ip}:${event.dest_port}`);
+                    if (!sourceId || !destId) return;
+                    
+                    const summary = getSipSummary(event);
+                    const isReply = summary.startsWith('SIP/2.0') || summary.startsWith('R-');
+                    
+                    diagramEvents.push(event); 
+                    
+                    if (isReply) {
+                        mermaidString += `    ${destId}-->>${sourceId}: ${summary}\n`;
+                    } else {
+                        mermaidString += `    ${sourceId}->>${destId}: ${summary}\n`;
+                    }
+
+                    if (!rtpEstablished && summary.startsWith('SIP/2.0 200 OK')) {
+                         mermaidString += `    par RTP (Audio Stream)\n`;
+                         mermaidString += `        ${sourceId}->>${destId}: RTP Media\n`;
+                         mermaidString += `    and\n`;
+                         mermaidString += `        ${destId}->>${sourceId}: RTP Media\n`;
+                         mermaidString += `    end\n`;
+                         rtpEstablished = true;
+                    }
+                }
+            });
+
+            // 4. Render
+            try {
+                const mermaidId = `mermaid-graph-${Date.now()}`;
+                const { svg } = await mermaid.render(mermaidId, mermaidString);
+                flowContainer.innerHTML = svg;
+
+                // --- [CLICK HANDLER FIX] ---
+                const messageElements = flowContainer.querySelectorAll('.messageText');
+                
+                messageElements.forEach((el, index) => {
+                    if (diagramEvents[index]) {
+                        el.style.cursor = 'pointer';
+                        el.addEventListener('click', () => {
+                            showPayloadModal(
+                                getSipSummary(diagramEvents[index]),
+                                diagramEvents[index].payload
+                            );
+                        });
+                    }
+                });
+
+            } catch (e) {
+                console.error("Mermaid render error:", e);
+                flowContainer.innerHTML = `<pre class="text-red-400">Error rendering diagram: ${e.message}</pre><pre>${escapeHTML(mermaidString)}</pre>`;
+            }
+        }
+
+        // --- Modal Functions ---
+        function showPayloadModal(title, payload) {
+            const modal = document.getElementById('payload-modal');
+            const titleEl = document.getElementById('modal-title');
+            const payloadEl = document.getElementById('modal-payload');
+            
+            titleEl.innerText = title;
+            
+            if (payload && payload.startsWith('{') && payload.endsWith('}')) {
+                 try {
+                    payloadEl.innerText = JSON.stringify(JSON.parse(payload), null, 2);
+                 } catch (e) {
+                    payloadEl.innerText = payload; // Not valid JSON, show as text
+                 }
+            } else {
+                payloadEl.innerText = payload || 'No Payload Data'; 
+            }
+            
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('payload-modal');
+            modal.classList.add('hidden');
+        }
+
+        // --- Export Functions ---
+        
+        function downloadFile(content, fileName, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportAsText() {
+            if (currentFlowData.length === 0) {
+                alert('No flow data to export.');
+                return;
+            }
+            
+            let fileContent = `Call Flow for: ${currentCorrelationId}\n`;
+            if (currentAvgMos) {
+                fileContent += `Average MOS: ${parseFloat(currentAvgMos).toFixed(2)}\n`;
+            }
+            fileContent += `Total Events: ${currentFlowData.length}\n\n`;
+
+            currentFlowData.forEach((event, index) => {
+                const time = new Date(event.create_time).toLocaleString();
+                let summary, payload;
+
+                if (event.event_type === 'SIP') {
+                    summary = getSipSummary(event);
+                    payload = event.payload || 'No Payload Data';
+                } else {
+                    summary = getRtcpSummaryPlainText(event);
+                    payload = event.raw_json ? JSON.stringify(JSON.parse(event.raw_json), null, 2) : 'No RTCP Payload';
+                }
+                
+                fileContent += `--- Event ${index + 1} (${time}) ---\n`;
+                fileContent += `${summary}\n\n`;
+                fileContent += `${payload}\n\n`;
+            });
+            
+            downloadFile(fileContent, `call-flow-${currentCorrelationId}.txt`, 'text/plain');
+        }
+
+        function exportAsImage() {
+            const svg = document.querySelector('#flow-container svg');
+            if (!svg) {
+                alert('No diagram to export. Please load a call flow first.');
+                return;
+            }
+            
+            let svgContent = svg.outerHTML;
+            if (!svgContent.includes('xmlns=')) {
+                svgContent = svgContent.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+            }
+            
+            downloadFile(svgContent, `call-flow-${currentCorrelationId}.svg`, 'image/svg+xml');
+        }
+        
+    </script>
+</body>
+</html>
+
+

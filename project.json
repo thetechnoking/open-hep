@@ -1,0 +1,23 @@
+{
+  "name": "hep-capture-system",
+  "version": "1.0.0",
+  "description": "Node.js HEPv3 and Raw SIP/RTCP Capture Server and API",
+  "main": "hep-server.js",
+  "scripts": {
+    "start-capture": "node hep-server.js",
+    "start-api": "node api-server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "hep",
+    "sip",
+    "rtcp",
+    "kamailio"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.19.2",
+    "mysql2": "^3.10.0"
+  }
+}
