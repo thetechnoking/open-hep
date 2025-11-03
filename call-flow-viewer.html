@@ -226,6 +226,10 @@
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5"><path d="M7 8a3 3 0 100-6 3 3 0 000 6zM14.5 9a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H14.5zM4 8a3 3 0 100-6 3 3 0 000 6zM1.75 12.5a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H1.75zM7 13a3 3 0 100-6 3 3 0 000 6zM14.5 4a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H14.5zM4 13a3 3 0 100-6 3 3 0 000 6zM1.75 7.5a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H1.75zM13 13a3 3 0 100-6 3 3 0 000 6zM18.25 12.5a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H18.25zM13 8a3 3 0 100-6 3 3 0 000 6zM18.25 7.5a.75.75 0 000 1.5h.039l.01.01.01.01a.75.75 0 000-1.5l-.01-.01-.01-.01H18.25z" /></svg>
                 Registrations
             </button>
+            <button id="tab-nodes" class="tab-button" onclick="window.location.href='/call-flow-nodes.html'">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M11.603 4.21a.75.75 0 01.04 1.06l-1.72 1.91h3.328a.75.75 0 010 1.5H9.92l1.72 1.91a.75.75 0 11-1.1 1.02l-3.25-3.614a.75.75 0 010-1.02l3.25-3.614a.75.75 0 011.06.04z" clip-rule="evenodd" /><path fill-rule="evenodd" d="M5.082 8.922a.75.75 0 011.06 0l3.25 3.614a.75.75 0 010 1.02l-3.25 3.614a.75.75 0 11-1.1-1.02l1.72-1.91H2.75a.75.75 0 010-1.5h3.328l-1.72-1.91a.75.75 0 01.04-1.06z" clip-rule="evenodd" /></svg>
+                Nodes
+            </button>
         </div>
 
         <!-- Dashboard Tab Content -->
@@ -249,21 +253,29 @@
                 
                 <!-- KPI Grid -->
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                    <!-- Total Calls -->
                     <div class="kpi-card">
-                        <div class="kpi-title">Total Invites</div>
+                        <div class="kpi-title">Total Calls</div>
                         <div id="kpi-total-invites" class="kpi-value">0</div>
+                        <div class="text-sm mt-2"><span id="kpi-successful-calls" class="text-green-400">0</span> success | <span id="kpi-failed-calls" class="text-red-400">0</span> fail</div>
                     </div>
+                    <!-- Inbound Calls -->
                     <div class="kpi-card">
-                        <div class="kpi-title">Invites / sec</div>
-                        <div id="kpi-invites-per-sec" class="kpi-value">0.00</div>
+                        <div class="kpi-title">Inbound Calls</div>
+                        <div id="kpi-inbound" class="kpi-value">0</div>
+                        <div class="text-sm mt-2"><span id="kpi-success-inbound" class="text-green-400">0</span> success | <span id="kpi-fail-inbound" class="text-red-400">0</span> fail</div>
                     </div>
+                    <!-- Outbound Calls -->
                     <div class="kpi-card">
-                        <div class="kpi-title">Successful Calls</div>
-                        <div id="kpi-successful-calls" class="kpi-value good">0</div>
+                        <div class="kpi-title">Outbound Calls</div>
+                        <div id="kpi-outbound" class="kpi-value">0</div>
+                        <div class="text-sm mt-2"><span id="kpi-success-outbound" class="text-green-400">0</span> success | <span id="kpi-fail-outbound" class="text-red-400">0</span> fail</div>
                     </div>
+                    <!-- Internal Calls -->
                     <div class="kpi-card">
-                        <div class="kpi-title">Failed Calls</div>
-                        <div id="kpi-failed-calls" class="kpi-value bad">0</div>
+                        <div class="kpi-title">Internal Calls</div>
+                        <div id="kpi-internal" class="kpi-value">0</div>
+                        <div class="text-sm mt-2"><span id="kpi-success-internal" class="text-green-400">0</span> success | <span id="kpi-fail-internal" class="text-red-400">0</span> fail</div>
                     </div>
                 </div>
                 
@@ -301,6 +313,15 @@
                             <option value="success">Success (200 OK)</option>
                             <option value="failure">Any Failure</option>
                             <!-- Failure codes will be added here dynamically -->
+                        </select>
+                    </div>
+                    <div>
+                        <label for="call-type" class="block text-sm font-medium mb-1">Call Type</label>
+                        <select id="call-type" name="call-type">
+                            <option value="all">All</option>
+                            <option value="inbound">Inbound</option>
+                            <option value="outbound">Outbound</option>
+                            <option value="internal">Internal</option>
                         </select>
                     </div>
                     <div>
@@ -621,9 +642,20 @@
                 }
 
                 document.getElementById('kpi-total-invites').innerText = data.totalInvites;
-                document.getElementById('kpi-invites-per-sec').innerText = data.invitesPerSecond;
                 document.getElementById('kpi-successful-calls').innerText = data.successfulCalls;
                 document.getElementById('kpi-failed-calls').innerText = data.failedCalls;
+
+                document.getElementById('kpi-inbound').innerText = data.inbound;
+                document.getElementById('kpi-success-inbound').innerText = data.successInbound;
+                document.getElementById('kpi-fail-inbound').innerText = data.failInbound;
+
+                document.getElementById('kpi-outbound').innerText = data.outbound;
+                document.getElementById('kpi-success-outbound').innerText = data.successOutbound;
+                document.getElementById('kpi-fail-outbound').innerText = data.failOutbound;
+
+                document.getElementById('kpi-internal').innerText = data.internal;
+                document.getElementById('kpi-success-internal').innerText = data.successInternal;
+                document.getElementById('kpi-fail-internal').innerText = data.failInternal;
 
                 renderFailureChart(data.failureBreakdown);
                 updateCallStatusDropdown(data.failureBreakdown);
@@ -858,7 +890,8 @@
                 const toNumber = document.getElementById('to-number').value;
                 const traceId = document.getElementById('trace-id').value;
                 const callId = document.getElementById('call-id').value;
-                const callStatus = document.getElementById('call-status').value; 
+                const callStatus = document.getElementById('call-status').value;
+                const callType = document.getElementById('call-type').value;
 
                 if (!startTime || !endTime) {
                     showSearchError('Start Time and End Time are required.');
@@ -875,7 +908,8 @@
                 if (toNumber) params.append('toNumber', toNumber);
                 if (traceId) params.append('traceId', traceId);
                 if (callId) params.append('callId', callId);
-                if (callStatus && callStatus !== 'all') params.append('callStatus', callStatus); 
+                if (callStatus && callStatus !== 'all') params.append('callStatus', callStatus);
+                if (callType && callType !== 'all') params.append('callType', callType);
                 
                 currentApiQuery = params;
             }
